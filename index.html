@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="description" content="Free Kraepelin and Pauli test trainer: long columns, a timer per column, weak-pair warm-ups and a result chart. Works offline in the browser.">
+<title>Kraepelin Trainer</title>
+<style>
+:root {
+  --bg: #f6f5f1; --card: #ffffff; --ink: #1c1c1f; --muted: #6d6d73; --line: #e2e0d8;
+  --accent: #2f6fd6; --good: #2f9e5b; --bad: #d1493f; --warn: #d9822b; --hl: #fff3c4;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141416; --card: #1e1e22; --ink: #ececef; --muted: #9a9aa3; --line: #303036;
+    --accent: #7aa7f0; --good: #5cc98a; --bad: #f07a70; --warn: #f0a35a; --hl: #3d3520;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 1.4rem; margin: 4px 0 2px; }
+.sub { color: var(--muted); margin: 0 0 14px; font-size: .92rem; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+label { font-size: .9rem; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+input[type=number], select { font: inherit; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); width: 120px; }
+button { font: inherit; border: 0; border-radius: 10px; padding: 11px 16px; background: var(--accent); color: #fff; cursor: pointer; font-weight: 600; }
+button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+.hidden { display: none !important; }
+/* test screen */
+.top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-variant-numeric: tabular-nums; }
+.pill { padding: 4px 10px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); font-size: .9rem; }
+.timebar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin-bottom: 12px; }
+.timebar div { height: 100%; background: var(--accent); width: 100%; transition: width .1s linear; }
+.colwrap { display: flex; justify-content: center; }
+.col { font: 600 28px/1 ui-monospace, Menlo, Consolas, monospace; display: grid; grid-template-columns: 64px 64px; gap: 0; }
+.col .n { height: 36px; display: flex; align-items: center; justify-content: center; }
+.col .a { height: 36px; display: flex; align-items: center; justify-content: center; font-size: 18px; color: var(--muted); transform: translateY(18px); }
+.col .a.ok { color: var(--good); } .col .a.no { color: var(--bad); }
+.col .n.cur { background: var(--hl); border-radius: 8px; }
+.col .a.mark { border-top: 3px solid var(--bad); }
+.col .a.cur { outline: 2px dashed var(--accent); border-radius: 8px; color: var(--accent); }
+.flash { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font: 800 54px/1 system-ui; color: #fff; background: rgba(47,111,214,.85); pointer-events: none; opacity: 0; transition: opacity .15s; }
+.flash.show { opacity: 1; }
+.pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 14px; }
+.pad button { font-size: 26px; padding: 16px 0; background: var(--card); color: var(--ink); border: 1px solid var(--line); }
+.pad button:active { background: var(--hl); }
+/* results */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.stat { background: var(--bg); border-radius: 10px; padding: 10px 12px; }
+.stat b { display: block; font-size: 1.35rem; }
+.stat span { color: var(--muted); font-size: .82rem; }
+.chart { display: flex; align-items: flex-end; gap: 2px; height: 140px; margin: 14px 0 4px; border-bottom: 1px solid var(--line); position: relative; }
+.chart div { flex: 1; background: var(--accent); border-radius: 3px 3px 0 0; min-height: 2px; }
+.chart .avg { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--warn); }
+textarea { width: 100%; min-height: 110px; font: 13px/1.4 ui-monospace, Menlo, monospace; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 600; font-size: .8rem; }
+</style>
+</head>
+<body>
+<main>
+
+<section id="setup">
+  <h1>Kraepelin Trainer</h1>
+  <p class="sub">Long columns (you cannot finish one), a fixed time per column, a switch signal. Kraepelin goes bottom → top, Pauli top → bottom. Add the two numbers, type only the <b>last digit</b>. Keyboard 0–9 or the pad.</p>
+  <div class="card">
+    <div class="row">
+      <label>Preset
+        <select id="preset">
+          <option value="40,15">Daily practice · 40 columns × 15 s (10 min)</option>
+          <option value="80,15">Real Kraepelin · 80 columns × 15 s (20 min)</option>
+          <option value="40,30">Real Kraepelin · 40 columns × 30 s (20 min)</option>
+          <option value="pauli">Real Pauli · 60 min, draw a line every 3 min</option>
+          <option value="custom">Custom</option>
+        </select>
+      </label>
+      <label>Columns <input type="number" id="cols" min="2" max="80" value="40"></label>
+      <label>Seconds per column <input type="number" id="secs" min="5" max="600" value="15"></label>
+      <label>Direction
+        <select id="dir">
+          <option value="up">Bottom → top (Kraepelin)</option>
+          <option value="down">Top → bottom (Pauli)</option>
+        </select>
+      </label>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button id="start">Start test</button>
+      <button class="ghost" id="startDrill">2-min warm-up: your weak pairs</button>
+    </div>
+    <p class="sub" id="weakInfo" style="margin:10px 0 0"></p>
+  </div>
+  <div class="card" id="historyCard">
+    <b>Last runs</b>
+    <table id="history"><tr><th>Date</th><th>Setup</th><th>Avg/col</th><th>Acc</th><th>Range</th></tr></table>
+  </div>
+</section>
+
+<section id="test" class="hidden">
+  <div class="top">
+    <span class="pill" id="colInfo">Column 1 / 40</span>
+    <span class="pill" id="liveInfo">0 ✓ · 0 ✗</span>
+    <button class="ghost" id="stop">Stop</button>
+  </div>
+  <div class="timebar"><div id="timebar"></div></div>
+  <div class="colwrap"><div class="col" id="col"></div></div>
+  <div class="pad" id="pad"></div>
+</section>
+
+
+<section id="result" class="hidden">
+  <h1 id="resTitle">Result</h1>
+  <p class="sub" id="resSub"></p>
+  <div class="card">
+    <div class="stats" id="stats"></div>
+    <div class="chart" id="chart"></div>
+    <p class="sub" id="chartNote">Correct answers per column. Dashed line = your average. Goal: a flat line.</p>
+  </div>
+  <div class="card">
+    <b>Your result (copy it)</b>
+    <textarea id="copyText" readonly></textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="copy">Copy</button>
+      <button class="ghost" id="again">Back</button>
+    </div>
+  </div>
+  <div class="card" id="pairCard"><b>Slowest pairs</b><table id="pairs"></table></div>
+</section>
+
+<div class="flash" id="flash">NEXT ▶</div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const ROWS = 80;
+const PAGE = 11;
+const HARD = new Set(["29","38","47","56","39","48","57","49","58","67","59","68","69","78","79","89"]);
+const pairKey = (a, b) => [a, b].sort().join("");
+const KEEP = 40;   // answers kept per pair, so the stats follow recent form
+let st = null, timer = null, mode = null;
+
+function store(get, val) {
+  try {
+    if (get) return JSON.parse(localStorage.getItem("kraepelin") || "[]");
+    localStorage.setItem("kraepelin", JSON.stringify(val));
+  } catch (e) { return []; }
+}
+function pairStats(save) {
+  try {
+    if (save) return localStorage.setItem("kraepelin-pairs", JSON.stringify(save));
+    return JSON.parse(localStorage.getItem("kraepelin-pairs") || "{}");
+  } catch (e) { return {}; }
+}
+function savePairs(times) {
+  const all = pairStats();
+  for (const [k, arr] of Object.entries(times))
+    all[k] = [...(all[k] || []), ...arr.map(t => [Math.round(t.ms), t.ok ? 1 : 0])].slice(-KEEP);
+  pairStats(all);
+}
+function weakness(k, all) {
+  const a = all[k] || [];
+  const prior = HARD.has(k) ? 1 : 0.15;  // until a pair has 5 answers, guess from the usual hard pairs
+  if (a.length < 5) return prior;
+  const err = a.filter(x => !x[1]).length / a.length;
+  const ms = a.reduce((s, x) => s + x[0], 0) / a.length;
+  return 0.15 + 4 * err + Math.min(2, Math.max(0, (ms - 800) / 500));
+}
+function weakList(n) {
+  const all = pairStats(), keys = [];
+  for (let a = 0; a <= 9; a++) for (let b = a; b <= 9; b++) keys.push(`${a}${b}`);
+  return keys.map(k => ({ k, w: weakness(k, all) })).sort((x, y) => y.w - x.w).slice(0, n);
+}
+// A warm-up column: each next digit is picked so that the new pair is likely one of your weak pairs.
+function weakColumn(rows) {
+  const all = pairStats(), nums = [rnd()];
+  while (nums.length < rows + 1) {
+    const x = nums[nums.length - 1], w = [...Array(10).keys()].map(y => weakness(pairKey(x, y), all));
+    let r = Math.random() * w.reduce((s, v) => s + v, 0), y = 0;
+    while ((r -= w[y]) > 0) y++;
+    nums.push(y);
+  }
+  return nums;
+}
+function renderWeak() {
+  const w = weakList(6).map(p => `${p.k[0]}+${p.k[1]}`).join(" · ");
+  const n = Object.values(pairStats()).reduce((s, a) => s + a.length, 0);
+  $("weakInfo").innerHTML = `Your weak pairs now: <b>${w}</b> <span style="opacity:.7">(${n ? `from your last ${n} answers` : "the usual hard pairs, until the trainer has your own data"})</span>`;
+}
+function renderHistory() {
+  const h = store(true) || [];
+  const t = $("history");
+  t.innerHTML = "<tr><th>Date</th><th>Setup</th><th>Avg/col</th><th>Acc</th><th>Range</th></tr>" +
+    h.slice(-6).reverse().map(r => `<tr><td>${r.date}</td><td>${r.setup}</td><td>${r.avg}</td><td>${r.acc}%</td><td>${r.min}–${r.max}</td></tr>`).join("");
+  $("historyCard").classList.toggle("hidden", !h.length);
+  renderWeak();
+}
+
+function makePad(el, onDigit) {
+  el.innerHTML = "";
+  [1,2,3,4,5,6,7,8,9,0].forEach(d => {
+    const b = document.createElement("button");
+    b.textContent = d;
+    b.addEventListener("pointerdown", e => { e.preventDefault(); onDigit(d); });
+    el.appendChild(b);
+  });
+}
+function beep(text) {
+  try {
+    const ctx = beep.ctx || (beep.ctx = new (window.AudioContext || window.webkitAudioContext)());
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = 880; g.gain.value = 0.15; o.connect(g); g.connect(ctx.destination);
+    o.start(); o.stop(ctx.currentTime + 0.12);
+  } catch (e) {}
+  if (navigator.vibrate) navigator.vibrate(80);
+  $("flash").textContent = text || "NEXT ▶";
+  $("flash").classList.add("show"); setTimeout(() => $("flash").classList.remove("show"), 350);
+}
+const rnd = () => Math.floor(Math.random() * 10);
+
+/* ---------- test ---------- */
+function startTest(warm) {
+  const cols = warm ? 8 : +$("cols").value, secs = warm ? 15 : +$("secs").value;
+  // Pauli has no column switch: one long stream, and every block end means "draw a line".
+  const pauli = !warm && $("preset").value === "pauli", rows = pauli ? 6000 : ROWS;
+  st = { cols, secs, pauli, rows, warm, marks: [], up: warm || $("dir").value === "up", col: 0, pos: 0, colStart: 0,
+         data: Array.from({ length: pauli ? 1 : cols }, () => ({ nums: warm ? weakColumn(rows) : Array.from({ length: rows + 1 }, rnd), ans: [] })),
+         times: {} };
+  mode = "test";
+  show("test");
+  makePad($("pad"), digit);
+  st.colStart = performance.now(); st.last = st.colStart;
+  drawCol();
+  timer = setInterval(tick, 100);
+}
+function tick() {
+  const el = (performance.now() - st.colStart) / 1000;
+  $("timebar").style.width = Math.max(0, 100 - el / st.secs * 100) + "%";
+  if (el >= st.secs) st.pauli ? nextBlock() : nextCol();
+}
+const cur = () => st.data[st.pauli ? 0 : st.col];
+function nextBlock() {
+  st.marks.push(cur().ans.length);
+  st.col++;
+  if (st.col >= st.cols) return finishTest();
+  st.colStart = performance.now();
+  beep("LINE ━"); drawCol();
+}
+function nextCol() {
+  st.col++;
+  if (st.col >= st.cols) return finishTest();
+  st.pos = 0; st.colStart = performance.now(); st.last = st.colStart;
+  beep("NEXT ▶"); drawCol();
+}
+function digit(d) {
+  if (mode !== "test") return;
+  const c = cur(), a = c.nums[st.pos], b = c.nums[st.pos + 1];
+  const ok = (a + b) % 10 === d;
+  const now = performance.now(), k = pairKey(a, b);
+  (st.times[k] = st.times[k] || []).push({ ms: now - st.last, ok });
+  st.last = now;
+  c.ans.push(ok);
+  st.pos++;
+  if (st.pos >= st.rows) st.pos = st.rows - 1;
+  drawCol();
+}
+function drawCol() {
+  const c = cur(), el = $("col");
+  // A fixed page of 12 numbers (11 pairs): only the highlight moves. The next page starts with the last number of this one.
+  const from = Math.floor(st.pos / PAGE) * PAGE, to = Math.min(st.rows, from + PAGE);
+  const num = i => `<div class="n ${i === st.pos || i === st.pos + 1 ? "cur" : ""}">${c.nums[i]}</div>`;
+  const ans = i => {
+    const done = i < c.ans.length;
+    const cls = (i === st.pos ? "cur" : done ? (c.ans[i] ? "ok" : "no") : "") + (st.pauli && st.marks.includes(i) ? " mark" : "");
+    return `<div class="a ${cls}">${done ? (c.ans[i] ? "✓" : "✗") : i === st.pos ? "?" : ""}</div>`;
+  };
+  let h = "";
+  if (st.up) {
+    // Kraepelin: start at the bottom and add upward. Pair i (nums[i], nums[i+1]) sits between rows i+1 and i.
+    for (let i = to; i >= from; i--) h += num(i) + (i > from ? ans(i - 1) : "<div></div>");
+  } else {
+    for (let i = from; i <= to; i++) h += num(i) + (i < to ? ans(i) : "<div></div>");
+  }
+  el.innerHTML = h;
+  const right = st.data.reduce((s, x) => s + x.ans.filter(Boolean).length, 0);
+  const all = st.data.reduce((s, x) => s + x.ans.length, 0);
+  $("colInfo").textContent = st.pauli ? `Pauli · block ${st.col + 1} / ${st.cols}` : `${st.warm ? "Warm-up · " : ""}Column ${st.col + 1} / ${st.cols}`;
+  $("liveInfo").textContent = `${right} ✓ · ${all - right} ✗`;
+}
+function finishTest(stopped) {
+  clearInterval(timer); mode = "result";
+  savePairs(st.times);
+  if (st.warm) return finishWarm(stopped);
+  let per, answered;
+  if (st.pauli) {
+    const a = cur().ans, cuts = [0, ...st.marks, a.length].filter((x, i, arr) => i === 0 || x > arr[i - 1] || i === arr.length - 1);
+    per = cuts.slice(1).map((x, i) => a.slice(cuts[i], x).filter(Boolean).length);
+    if (!stopped && per.length > st.cols) per = per.slice(0, st.cols);
+    answered = a.length;
+  } else {
+    const used = stopped ? st.data.slice(0, st.col + 1) : st.data;
+    per = used.map(c => c.ans.filter(Boolean).length);
+    answered = used.reduce((s, c) => s + c.ans.length, 0);
+  }
+  const right = per.reduce((a, b) => a + b, 0);
+  const n = per.length, avg = right / n;
+  const sd = Math.sqrt(per.reduce((s, x) => s + (x - avg) ** 2, 0) / n);
+  const half = Math.floor(n / 2) || 1;
+  const h1 = per.slice(0, half).reduce((a, b) => a + b, 0) / half;
+  const h2 = per.slice(half).reduce((a, b) => a + b, 0) / Math.max(1, n - half);
+  const acc = answered ? Math.round(right / answered * 100) : 0;
+  const hard = [], easy = [];
+  for (const [k, arr] of Object.entries(st.times)) for (const t of arr) (HARD.has(k) ? hard : easy).push(t);
+  const ms = a => a.length ? Math.round(a.reduce((s, t) => s + t.ms, 0) / a.length) : 0;
+  const errs = a => a.filter(t => !t.ok).length;
+  const trend = h2 - h1 > 0.7 ? "rising" : h1 - h2 > 0.7 ? "falling" : "flat";
+  const d = new Date(), date = d.toISOString().slice(0, 10);
+  const setup = (st.pauli ? `Pauli ${n} × 3-min blocks` : `${n} col × ${st.secs} s`) + (stopped ? " (stopped)" : "");
+
+  const unit = st.pauli ? "block" : "column";
+  $("resTitle").textContent = `${avg.toFixed(1)} correct per ${unit} · ${acc}% accuracy`;
+  $("resSub").textContent = `${setup} · line is ${trend} (first half ${h1.toFixed(1)}, second half ${h2.toFixed(1)})`;
+  const S = [["Answered", answered], ["Correct", right], ["Wrong", answered - right], ["Accuracy", acc + "%"],
+             ["Avg / column", avg.toFixed(1)], ["Lowest – highest", `${Math.min(...per)} – ${Math.max(...per)}`],
+             ["Spread (SD)", sd.toFixed(1)], ["Hard pairs", `${ms(hard)} ms · ${errs(hard)} ✗`], ["Easy pairs", `${ms(easy)} ms · ${errs(easy)} ✗`]];
+  $("stats").innerHTML = S.map(([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join("");
+  const max = Math.max(...per, 1);
+  $("chart").innerHTML = per.map(x => `<div style="height:${x / max * 100}%" title="${x}"></div>`).join("") +
+    `<span class="avg" style="bottom:${avg / max * 100}%"></span>`;
+  pairTable();
+  $("copyText").value =
+`- kraepelin sim (${setup}): ${right} correct · ${answered - right} wrong · ${acc}% · avg ${avg.toFixed(1)}/${st.pauli ? "block" : "col"} · range ${Math.min(...per)}–${Math.max(...per)} · SD ${sd.toFixed(1)} · first half ${h1.toFixed(1)}, second half ${h2.toFixed(1)} (${trend})
+  hard pairs ${ms(hard)} ms/answer (${errs(hard)} wrong) · easy pairs ${ms(easy)} ms (${errs(easy)} wrong) · slowest: ${slowest().slice(0, 5).map(p => p.k).join(", ")}
+  ${st.pauli ? "blocks" : "columns"}: ${per.join(",")}`;
+  const h = store(true) || []; h.push({ date, setup, avg: avg.toFixed(1), acc, min: Math.min(...per), max: Math.max(...per) }); store(false, h.slice(-30));
+  show("result");
+}
+function slowest() {
+  return Object.entries(st.times).map(([k, a]) => ({ k, ms: Math.round(a.reduce((s, t) => s + t.ms, 0) / a.length), n: a.length, err: a.filter(t => !t.ok).length }))
+    .filter(p => p.n >= 2).sort((x, y) => y.ms - x.ms);
+}
+function pairTable() {
+  $("pairs").innerHTML = "<tr><th>Pair</th><th>Answer</th><th>Avg time</th><th>Seen</th><th>Wrong</th></tr>" +
+    slowest().slice(0, 10).map(p => `<tr><td>${p.k[0]} + ${p.k[1]}${HARD.has(p.k) ? " ⚡" : ""}</td><td>${(+p.k[0] + +p.k[1]) % 10}</td><td>${p.ms} ms</td><td>${p.n}</td><td>${p.err}</td></tr>`).join("");
+}
+
+/* ---------- warm-up result ---------- */
+function finishWarm(stopped) {
+  const all = Object.values(st.times).flat(), right = all.filter(t => t.ok).length;
+  const targets = new Set(weakList(10).map(p => p.k));
+  const weak = Object.entries(st.times).filter(([k]) => targets.has(k)).flatMap(([, a]) => a);
+  const avg = weak.length ? Math.round(weak.reduce((s, t) => s + t.ms, 0) / weak.length) : 0;
+  const share = all.length ? Math.round(weak.length / all.length * 100) : 0;
+  $("resTitle").textContent = `Warm-up: ${right} correct · ${all.length - right} wrong · weak pairs ${avg} ms`;
+  $("resSub").textContent = `${share}% of the pairs were your weak pairs. Goal: every pair under 1000 ms, no mistakes.` + (stopped ? " (stopped early)" : "");
+  $("stats").innerHTML = ""; $("chart").innerHTML = ""; $("chartNote").textContent = "";
+  pairTable();
+  $("copyText").value = `- kraepelin warm-up 2 min (8 col × 15 s, weak pairs): ${right} correct · ${all.length - right} wrong · weak pairs ${avg} ms/answer · slowest: ${slowest().slice(0, 5).map(p => p.k).join(", ")}`;
+  show("result");
+}
+
+/* ---------- wiring ---------- */
+function show(id) { ["setup", "test", "result"].forEach(s => $(s).classList.toggle("hidden", s !== id)); if (id === "setup") renderHistory(); }
+$("preset").addEventListener("change", e => {
+  const v = e.target.value;
+  if (v === "custom") return;
+  const [c, s] = v === "pauli" ? [20, 180] : v.split(",");
+  $("cols").value = c; $("secs").value = s; $("dir").value = v === "pauli" ? "down" : "up";
+});
+$("start").onclick = () => startTest(false);
+$("startDrill").onclick = () => startTest(true);
+$("stop").onclick = () => finishTest(true);
+$("again").onclick = () => { $("chartNote").textContent = "Correct answers per column. Dashed line = your average. Goal: a flat line."; show("setup"); };
+$("copy").onclick = () => { const t = $("copyText"); t.select(); try { navigator.clipboard.writeText(t.value); } catch (e) { document.execCommand("copy"); } $("copy").textContent = "Copied ✓"; setTimeout(() => $("copy").textContent = "Copy", 1500); };
+document.addEventListener("keydown", e => { if (/^[0-9]$/.test(e.key) && mode === "test") { e.preventDefault(); digit(+e.key); } });
+renderHistory();
+</script>
+</body>
+</html>
