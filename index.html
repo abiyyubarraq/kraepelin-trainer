@@ -41,6 +41,8 @@ button.ghost { background: transparent; color: var(--ink); border: 1px solid var
 .col .n.cur { background: var(--hl); border-radius: 8px; }
 .col .a.mark { border-top: 3px solid var(--bad); }
 .col .a.cur { outline: 2px dashed var(--accent); border-radius: 8px; color: var(--accent); }
+.count { width: 128px; height: 252px; display: flex; flex-direction: column; align-items: center; justify-content: center; font: 800 96px/1 system-ui; color: var(--accent); }
+.count small { font: 600 14px/1.3 system-ui; color: var(--muted); margin-top: 10px; }
 .flash { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font: 800 54px/1 system-ui; color: #fff; background: rgba(47,111,214,.85); pointer-events: none; opacity: 0; transition: opacity .15s; }
 .flash.show { opacity: 1; }
 .pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 14px; }
@@ -139,7 +141,7 @@ const PAGE = 11;
 const HARD = new Set(["29","38","47","56","39","48","57","49","58","67","59","68","69","78","79","89"]);
 const pairKey = (a, b) => [a, b].sort().join("");
 const KEEP = 40;   // answers kept per pair, so the stats follow recent form
-let st = null, timer = null, mode = null;
+let st = null, timer = null, mode = null, cdTimer = null;
 
 function store(get, val) {
   try {
@@ -227,9 +229,26 @@ function startTest(warm) {
   st = { cols, secs, pauli, rows, warm, marks: [], up: warm || $("dir").value === "up", col: 0, pos: 0, colStart: 0,
          data: Array.from({ length: pauli ? 1 : cols }, () => ({ nums: warm ? weakColumn(rows) : Array.from({ length: rows + 1 }, rnd), ans: [] })),
          times: {} };
-  mode = "test";
+  mode = "countdown";
   show("test");
   makePad($("pad"), digit);
+  $("timebar").style.width = "100%";
+  $("liveInfo").textContent = "0 ✓ · 0 ✗";
+  $("colInfo").textContent = warm ? "Warm-up" : pauli ? "Pauli" : `Column 1 / ${cols}`;
+  countdown(5, begin);
+}
+// The numbers stay hidden during the count, so nobody can start adding early.
+function countdown(n, done) {
+  const draw = () => $("col").innerHTML = `<div class="count">${n}<small>get ready</small></div>`;
+  draw();
+  cdTimer = setInterval(() => {
+    if (--n > 0) return draw();
+    clearInterval(cdTimer); cdTimer = null; done();
+  }, 1000);
+}
+function begin() {
+  mode = "test";
+  beep("GO ▶");
   st.colStart = performance.now(); st.last = st.colStart;
   drawCol();
   timer = setInterval(tick, 100);
@@ -370,7 +389,10 @@ $("preset").addEventListener("change", e => {
 });
 $("start").onclick = () => startTest(false);
 $("startDrill").onclick = () => startTest(true);
-$("stop").onclick = () => finishTest(true);
+$("stop").onclick = () => {
+  if (mode === "countdown") { clearInterval(cdTimer); cdTimer = null; mode = null; return show("setup"); }
+  finishTest(true);
+};
 $("again").onclick = () => { $("chartNote").textContent = "Correct answers per column. Dashed line = your average. Goal: a flat line."; show("setup"); };
 $("copy").onclick = () => { const t = $("copyText"); t.select(); try { navigator.clipboard.writeText(t.value); } catch (e) { document.execCommand("copy"); } $("copy").textContent = "Copied ✓"; setTimeout(() => $("copy").textContent = "Copy", 1500); };
 document.addEventListener("keydown", e => { if (/^[0-9]$/.test(e.key) && mode === "test") { e.preventDefault(); digit(+e.key); } });

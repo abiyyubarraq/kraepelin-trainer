@@ -9,6 +9,7 @@ It is one HTML file. Nothing to install, and it works on a phone or a laptop.
 ## What it does
 
 - **Real test layout:** long columns you cannot finish, a fixed time per column, and a "NEXT" signal to switch columns.
+- **5-second countdown** before every test and warm-up, so you can get ready. The numbers stay hidden until it ends.
 - **Presets:** daily practice (40 × 15 s, 10 min), real Kraepelin (80 × 15 s or 40 × 30 s), real Pauli (60 min, draw a line every 3 min).
 - **Kraepelin or Pauli direction:** bottom → top, or top → bottom.
 - **Type only the last digit** of each sum, with the keyboard (0–9) or the on-screen pad.
